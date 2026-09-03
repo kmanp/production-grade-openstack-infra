@@ -17,6 +17,17 @@ This infrastructure acts as a multi-node, decoupled OpenStack cloud environment 
 | **Management Network** | `10.10.10.0/24` — Handles cluster control, API calls, and internal services |
 | **Storage Network** | `192.168.50.0/24` — Handles block storage and object replication traffic |
 
+### 1.1 Network Interface Mapping
+*   **Management Network (`10.10.10.0/24`):** Internal API endpoints, RabbitMQ cluster state sync, MariaDB replication, Zuul-to-Nodepool execution, and Ansible automation execution.
+*   **Storage Network (`192.168.50.0/24`):** Dedicated backend data plane for Ceph RBD block I/O traffic, monitor sync, and Nova disk replication.
+*   **Provider Network (External Access):** Untagged Layer-2 network interface mapping to OpenvSwitch/OVN providers for infrastructure instance floating IPs.
+
+---
+
+## 2. Host Hypervisor & Network Configuration (VirtualBox)
+
+To mimic an enterprise data center fabric on a single physical host, VirtualBox must be configured with isolated Layer-2 network domains before provisioning the operating systems. 
+
 ### Node Cluster Overview
 
 | Node Name | Node Role | Network Management IP | Network Storage IP | System RAM |
@@ -26,17 +37,58 @@ This infrastructure acts as a multi-node, decoupled OpenStack cloud environment 
 | **comp-node-02** | Compute | `10.10.10.22` *(Example)* | `192.168.50.22` *(Example)* | 6 GB |
 | **ceph-mon-01**  | External Storage | - | `192.168.50.10` *(Example)* | 6 GB |
 
-### 1.1 Network Interface Mapping
-*   **Management Network (`10.10.10.0/24`):** Internal API endpoints, RabbitMQ cluster state sync, MariaDB replication, Zuul-to-Nodepool execution, and Ansible automation execution.
-*   **Storage Network (`192.168.50.0/24`):** Dedicated backend data plane for Ceph RBD block I/O traffic, monitor sync, and Nova disk replication.
-*   **Provider Network (External Access):** Untagged Layer-2 network interface mapping to OpenvSwitch/OVN providers for infrastructure instance floating IPs.
+### 2.1 Global Network Manager Configuration
+Create two distinct host-only networks globally within VirtualBox (**File** ➔ **Tools** ➔ **Network Manager**). Ensure that the internal VirtualBox DHCP engines are strictly **Disabled** to prevent runtime IP conflicts during Ansible orchestration.
 
+*   **Adapter 1 (`vboxnet0` - Management Fabric):**
+    *   **IPv4 Address:** `10.10.10.1`
+    *   **IPv4 Network Mask:** `255.255.255.0`
+    *   **DHCP Server:** Unchecked (Disabled)
+*   **Adapter 2 (`vboxnet1` - Storage Fabric):**
+    *   **IPv4 Address:** `192.168.50.1`
+    *   **IPv4 Network Mask:** `255.255.255.0`
+    *   **DHCP Server:** Unchecked (Disabled)
+
+### 2.2 VM Network Hardware Mapping
+Map the logical virtual hardware adapters within each Virtual Machine's **Settings** ➔ **Network** panel using the exact topology blueprint below:
+
+| Virtual Host Name | Adapter 1 (Management) | Adapter 2 (Storage Plane) | Adapter 3 (External Data) |
+| :--- | :--- | :--- | :--- |
+| **`ctrl-node-01`** | Host-Only (`vboxnet0`) | *Not Attached* | Bridged (Physical NIC) |
+| **`comp-node-01`** | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | Bridged (Physical NIC) |
+| **`comp-node-02`** | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | Bridged (Physical NIC) |
+| **`ceph-mon-01`**  | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | *Not Attached* |
+
+### 2.3 Guest OS Static IP Configuration (Netplan Blueprint)
+Apply static IP addresses on the guest operating systems to ensure consistent nodes discovery during `kolla-ansible` execution pipelines. 
+
+Below is the standard production declarative template for Ubuntu `/etc/netplan/00-installer-config.yaml`. Match the exact IP bindings detailed in the architecture mapping matrix.
+
+```yaml
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    enp0s3: # Interface mapped to Management (vboxnet0)
+      dhcp4: false
+      addresses:
+        - 10.10.10.X/24 # Replace with specific Node Management IP
+    enp0s8: # Interface mapped to Storage (vboxnet1) - Omit on ctrl-node-01
+      dhcp4: false
+      addresses:
+        - 192.168.50.X/24 # Replace with specific Node Storage IP
+```
+Execute structural validation checks and bring the network interfaces online:
+```bash
+sudo netplan generate
+sudo netplan apply
+```
 ---
 
-## 2. Prerequisites & Node Provisioning
+## 3. Prerequisites & Node Provisioning
 All underlying infrastructure nodes run **Ubuntu 22.04 LTS / Rocky Linux 9** (Minimal Cloud Core installations) with SSH key authorization configured from the deployment host (`ctrl-node-01`).
 
-### 2.1 Storage Node Block Configuration (`ceph-mon-01`)
+### 3.1 Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:
 ```bash
 # Target confirmation on storage node
@@ -49,10 +101,10 @@ sdc       8:32   0   50G  0 disk             # Raw Target: Ceph OSD 2
 
 ---
 
-## 3. Storage Layer Deployment (Cephadm Manual)
+## 4. Storage Layer Deployment (Cephadm Manual)
 Executed independently of the OpenStack orchestrator to enforce lifecycle separation between the compute plane and the storage plane.
 
-### 3.1 Cluster Bootstrapping & Topology Modification
+### 4.1 Cluster Bootstrapping & Topology Modification
 1. Initialize the modern containerized monitor engine on the storage network interface:
    ```bash
    sudo cephadm bootstrap --mon-ip 192.168.50.40
@@ -66,7 +118,7 @@ Executed independently of the OpenStack orchestrator to enforce lifecycle separa
    sudo ceph orch apply osd --all-available-devices
    ```
 
-### 3.2 OpenStack Logical Pool Allocation
+### 4.2 OpenStack Logical Pool Allocation
 Create isolated backend structures explicitly bound to the modified OSD structural rules, reducing replication boundaries to fit lab footprints while maintaining strict tenant bounds:
 ```bash
 for pool in images volumes vms; do
@@ -77,7 +129,7 @@ for pool in images volumes vms; do
 done
 ```
 
-### 3.3 Authorization Keyring Management
+### 4.3 Authorization Keyring Management
 Generate cryptographically isolated system user contexts for incoming OpenStack service connections:
 ```bash
 ceph auth get-or-create client.glance mon 'profile rbd' osd 'profile rbd pool=images'
@@ -87,13 +139,13 @@ ceph auth get-or-create client.nova   mon 'profile rbd' osd 'profile rbd pool=vm
 
 ---
 
-## 4. Cloud Control Plane Orchestration (Kolla-Ansible)
+## 5. Cloud Control Plane Orchestration (Kolla-Ansible)
 Orchestrated via containerized service boundaries managed by Ansible declarative structures.
 
-### 4.1 Configuration Ingestion Structure
+### 5.1 Configuration Ingestion Structure
 The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node prior to engine runtime execution:
 /etc/kolla/config/├── cinder/│   ├── ceph.conf│   └── ceph.client.cinder.keyring├── glance/│   ├── ceph.conf│   └── ceph.client.glance.keyring└── nova/├── ceph.conf└── ceph.client.nova.keyring
-### 4.2 Production Engineering Settings (`/etc/kolla/globals.yml`)
+### 5.2 Production Engineering Settings (`/etc/kolla/globals.yml`)
 The core environment properties are mapped to implement external storage engines and enable advanced monitoring tools:
 ```yaml
 ---
@@ -119,7 +171,7 @@ enable_grafana: "yes"
 enable_fluentd: "yes"
 ```
 
-### 4.3 Deployment Execution Pipeline
+### 5.3 Deployment Execution Pipeline
 Validate connectivity matrices and apply systemic configurations across the infrastructure nodes:
 ```bash
 # Step 1: Validate node credentials and software requirements
@@ -134,15 +186,15 @@ kolla-ansible -i ./multinode deploy
 
 ---
 
-## 5. Continuous Integration (Zuul & Nodepool Setup)
+## 6. Continuous Integration (Zuul & Nodepool Setup)
 To match OpenStack upstream QA/Gate standards, a local **Zuul (v3+)** and **Nodepool** engine is collocated on the utility/storage tier to run automated patchset testing against custom Tacker/OpenStack playbooks.
 
-### 5.1 Architecture Stack
+### 6.1 Architecture Stack
 *   **Zuul Scheduler & Web:** Manages pipeline execution loops, GitHub/Gerrit webhooks, and job dispatch orchestration.
 *   **Nodepool Launcher:** Communicates via the OpenStack API on `ctrl-node-01` to dynamically spin up ephemeral testing instances, passing them to Zuul execution drivers.
 *   **Gearman & ZooKeeper:** Manages internal distributed queuing.
 
-### 5.2 Nodepool Cloud Hook Configuration (`/etc/nodepool/nodepool.yaml`)
+### 6.2 Nodepool Cloud Hook Configuration (`/etc/nodepool/nodepool.yaml`)
 Nodepool targets our local private cloud control plane to request testing hypervisors:
 ```yaml
 elements-dir: /etc/nodepool/elements
@@ -164,7 +216,7 @@ providers:
             key-name: nodepool_rsa
 ```
 
-### 5.3 Sample Project Pipeline Gate (`zuul.yaml`)
+### 6.3 Sample Project Pipeline Gate (`zuul.yaml`)
 Simulated upstream validation logic configured inside testing application repositories:
 ```yaml
 - job:
@@ -192,16 +244,16 @@ Simulated upstream validation logic configured inside testing application reposi
 
 ---
 
-## 6. Operational Playbooks & Day-2 Scenarios
+## 7. Operational Playbooks & Day-2 Scenarios
 
-### 6.1 Verifying Live Migration Mechanics
+### 7.1 Verifying Live Migration Mechanics
 Compute environments can seamlessly transition compute runtimes with zero physical storage replication overhead across compute nodes because data is stored on external Ceph nodes:
 ```bash
 # Execute hypervisor evacuation validation
 openstack server migrate --live-migration --host comp-node-02.local <target-instance-uuid>
 ```
 
-### 6.2 Emergency Storage Maintenance Simulation
+### 7.2 Emergency Storage Maintenance Simulation
 If an OSD reports logical health failure, the storage engine re-maps blocks autonomously without manual intervention. To simulate an operational failure:
 ```bash
 # Simulate a drive failure by stopping an active daemon
@@ -213,16 +265,16 @@ ceph -s
 
 ---
 
-## 7. Production Troubleshooting & Diagnostics Matrix
+## 8. Production Troubleshooting & Diagnostics Matrix
 
 Because OpenStack components are entirely containerised via Kolla-Ansible, standard `systemctl` commands do not apply to individual service actors. Use this diagnostic matrix during incident response.
 
-### 7.1 Key Log Storage Locations
+### 8.1 Key Log Storage Locations
 *   **OpenStack Core Services:** `/var/log/kolla/` on control and compute nodes (Structured by subservice directories: `nova/`, `neutron/`, `glance/`, `cinder/`).
 *   **Ceph Cluster Daemons:** Access via `sudo ceph log last` or under `/var/log/ceph/` on `ceph-mon-01`.
 *   **Zuul & Nodepool Execution Engine:** `/var/log/zuul/` and `/var/log/nodepool/` on the execution host.
 
-### 7.2 Scenario A: Glance Image Upload Fails with `HTTP 500` (Ceph Auth Mismatch)
+### 8.2 Scenario A: Glance Image Upload Fails with `HTTP 500` (Ceph Auth Mismatch)
 *   **Symptom:** Running `openstack image create` prints an internal server error.
 *   **Root Cause Isolation Execution:**
     1. Log into the active controller node and tail the Glance API container logs:
@@ -235,7 +287,7 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
     *   Check that the file ownership allows permissions inside the container.
     *   Re-trigger configuration copying via: `kolla-ansible -i ./multinode deploy --tags glance`
 
-### 7.3 Scenario B: Live Migration Fails with `MigrationPreCheckError` (Nova Libvirt Configuration)
+### 8.3 Scenario B: Live Migration Fails with `MigrationPreCheckError` (Nova Libvirt Configuration)
 *   **Symptom:** Live migration fails instantaneously before moving runtime bytes.
 *   **Root Cause Isolation Execution:**
     1. Check target compute node (`comp-node-02`) Libvirt logs:
@@ -246,7 +298,7 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
 *   **Remediation Steps:**
     *   Kolla-Ansible automatically generates an internal unique UUID identifier key (`ceph_backend_ceph_v2_secret_uuid`) to pass the data channel seamlessly. Ensure this variable is shared identically between both Compute Nodes in your override files.
 
-### 7.4 Scenario C: Nodepool Stays in `building` State and Fails to Launch Workers
+### 8.4 Scenario C: Nodepool Stays in `building` State and Fails to Launch Workers
 *   **Symptom:** Zuul jobs queue indefinitely because Nodepool cannot instantiate hypervisors.
 *   **Root Cause Isolation Execution:**
     1. Review the Nodepool launcher log trace:

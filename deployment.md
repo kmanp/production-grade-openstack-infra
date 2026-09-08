@@ -63,27 +63,31 @@ OVN generates dynamic MAC addresses for virtual routers and instances; VirtualBo
 For Adapter 4 (ovn-provider) on your Controller and Compute nodes, change promiscuous mode from Deny to Allow All.
 
 ### Guest OS Static IP Configuration (Netplan Blueprint)
-Apply static IP addresses on the guest operating systems to ensure consistent nodes discovery during `kolla-ansible` execution pipelines. 
+Apply static IP addresses on the guest operating systems to ensure consistent node discovery during `kolla-ansible` execution pipelines. 
 
 Below is the standard production declarative template for Ubuntu `/etc/netplan/00-installer-config.yaml`. Match the exact IP bindings detailed in the architecture mapping matrix.
 
 ```yaml
 network:
   version: 2
-  renderer: networkd
   ethernets:
-    enp0s3: # Interface mapped to Management (VirtualBox Host-Only Ethernet Adapter)
+    enp0s3: # Interface mapped to NAT
+      dhcp4: true
+    enp0s8: # Interface mapped to Management (VirtualBox Host-Only Ethernet Adapter)
       dhcp4: false
       addresses:
-        - 10.10.10.X/24 # Replace with specific Node Management IP
-    enp0s8: # Interface mapped to Storage (VirtualBox Host-Only Ethernet Adapter #2) - Omit on ctrl-node-01
+        - 10.10.10.XX/24 # Replace with specific Node Management IP
+    enp0s9: # Interface mapped to Storage (VirtualBox Host-Only Ethernet Adapter #2) - Omit on ctrl-node-01
       dhcp4: false
       addresses:
-        - 192.168.50.X/24 # Replace with specific Node Storage IP
+        - 192.168.50.XX/24 # Replace with specific Node Storage IP
+
+
 ```
 Execute structural validation checks and bring the network interfaces online:
 ```bash
 sudo netplan generate
+sudo netplan try
 sudo netplan apply
 ```
 ---

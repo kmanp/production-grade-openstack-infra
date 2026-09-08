@@ -93,7 +93,7 @@ sudo netplan apply
 ---
 
 ## Prerequisites & Node Provisioning
-All underlying infrastructure nodes run **Ubuntu 22.04 LTS / Rocky Linux 9** (Minimal Cloud Core installations) with SSH key authorization configured from the deployment host (`ctrl-node-01`).
+All underlying infrastructure nodes run **Ubuntu 24.04 LTS** (Minimal Cloud Core installations) with SSH key authorization configured from the deployment host (`ctrl-node-01`).
 
 ### Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:

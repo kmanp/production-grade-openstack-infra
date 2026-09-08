@@ -6,60 +6,63 @@
 
 ---
 
-## 1. Architectural Topology Overview
+## Architectural Topology Overview
 This infrastructure acts as a multi-node, decoupled OpenStack cloud environment optimized for high-availability simulations, day-2 observability, independent distributed storage scalability, and gate-testing via a native Zuul CI/CD pipeline.
 
-### Network Overview
+### Network Architecture
+To mimic an enterprise data center fabric on a single physical host, VirtualBox must be configured with isolated Layer-2 network domains before provisioning the operating systems. 
 
-| Layer / Network | Component Details |
-| :--- | :--- |
-| **External / Provider Network** | Connected to all node interfaces for external traffic access |
-| **Management Network** | `10.10.10.0/24` — Handles cluster control, API calls, and internal services |
-| **Storage Network** | `192.168.50.0/24` — Handles block storage and object replication traffic |
+We will define four distinct network planes to mirror a true production deployment:
 
-### 1.1 Network Interface Mapping
-*   **Management Network (`10.10.10.0/24`):** Internal API endpoints, RabbitMQ cluster state sync, MariaDB replication, Zuul-to-Nodepool execution, and Ansible automation execution.
-*   **Storage Network (`192.168.50.0/24`):** Dedicated backend data plane for Ceph RBD block I/O traffic, monitor sync, and Nova disk replication.
-*   **Provider Network (External Access):** Untagged Layer-2 network interface mapping to OpenvSwitch/OVN providers for infrastructure instance floating IPs.
+| Network Name (VirtualBox Type) | Subnet / CIDR | Purpose | Promiscuous Mode |
+| :--- | :--- | :--- | :--- |
+| **VirtualBox Host-Only Ethernet Adapter (Host-Only)** | `10.10.10.0/24` | Management & Control Plane: Kolla-Ansible, OpenStack internal APIs, Keepalived VIP, SSH management, and Zuul CI traffic. | Deny |
+| **VirtualBox Host-Only Ethernet Adapter #2 (Host-Only)** | `192.168.50.0/24` | Storage Data Fabric: Ceph public/cluster replication traffic, Cinder volumes, and Nova ephemeral disk traffic. | Deny |
+| **ovn-provider (Internal)** | No IP on Host | Provider / External Network: Bridges OVN virtual routers to the physical world for floating IPs. | Allow All |
+| **NAT (NAT Network)** | Dynamic | Internet Gateway: Used solely to fetch Docker containers, APT/YUM packages, and upstream updates. | Deny |
+
+Note: For ovn-provider, do not assign an IP on the VirtualBox side. OpenStack Neutron/OVN will control this layer natively.
 
 ---
 
-## 2. Host Hypervisor & Network Configuration (VirtualBox)
-
-To mimic an enterprise data center fabric on a single physical host, VirtualBox must be configured with isolated Layer-2 network domains before provisioning the operating systems. 
-
-### Node Cluster Overview
+## Node Cluster Overview
 
 | Node Name | Node Role | Network Management IP | Network Storage IP | System RAM |
 | :--- | :--- | :--- | :--- | :--- |
-| **ctrl-node-01** | Controller | `10.10.10.11` *(Example)* | `192.168.50.11` *(Example)* | 10 GB |
-| **comp-node-01** | Compute | `10.10.10.21` *(Example)* | `192.168.50.21` *(Example)* | 6 GB |
-| **comp-node-02** | Compute | `10.10.10.22` *(Example)* | `192.168.50.22` *(Example)* | 6 GB |
-| **ceph-mon-01**  | External Storage | - | `192.168.50.10` *(Example)* | 6 GB |
+| **ctrl-node-01** | Controller | `10.10.10.11` | `192.168.50.11` | 10 GB |
+| **comp-node-01** | Compute | `10.10.10.21` | `192.168.50.21` | 6 GB |
+| **comp-node-02** | Compute | `10.10.10.22` | `192.168.50.22` | 6 GB |
+| **ceph-mon-01** | External Storage | *Disabled* | `192.168.50.10` | 6 GB |
 
-### 2.1 Global Network Manager Configuration
-Create two distinct host-only networks globally within VirtualBox (**File** ➔ **Tools** ➔ **Network Manager**). Ensure that the internal VirtualBox DHCP engines are strictly **Disabled** to prevent runtime IP conflicts during Ansible orchestration.
+---
 
-*   **Adapter 1 (`vboxnet0` - Management Fabric):**
-    *   **IPv4 Address:** `10.10.10.1`
-    *   **IPv4 Network Mask:** `255.255.255.0`
-    *   **DHCP Server:** Unchecked (Disabled)
-*   **Adapter 2 (`vboxnet1` - Storage Fabric):**
-    *   **IPv4 Address:** `192.168.50.1`
-    *   **IPv4 Network Mask:** `255.255.255.0`
-    *   **DHCP Server:** Unchecked (Disabled)
+## VirtualBox Adapter Mapping Per Node
 
-### 2.2 VM Network Hardware Mapping
-Map the logical virtual hardware adapters within each Virtual Machine's **Settings** ➔ **Network** panel using the exact topology blueprint below:
+To ensure seamless execution of your Kolla-Ansible and Cephadm deployment playbooks, configure the hardware network adapters in VirtualBox in the exact same sequence for every node.
 
-| Virtual Host Name | Adapter 1 (Management) | Adapter 2 (Storage Plane) | Adapter 3 (External Data) |
-| :--- | :--- | :--- | :--- |
-| **`ctrl-node-01`** | Host-Only (`vboxnet0`) | *Not Attached* | Bridged (Physical NIC) |
-| **`comp-node-01`** | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | Bridged (Physical NIC) |
-| **`comp-node-02`** | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | Bridged (Physical NIC) |
-| **`ceph-mon-01`**  | Host-Only (`vboxnet0`) | Host-Only (`vboxnet1`) | *Not Attached* |
+### 🎛️ Controller Node (`ctrl-node-01`)
+* **Adapter 1:** NAT Network $\rightarrow$ *Internet Access (Gateway)*
+* **Adapter 2:** Host-Only (`VirtualBox Host-Only Ethernet Adapter.`) $\rightarrow$ *Management IP: `10.10.10.11`*
+* **Adapter 3:** Host-Only (`VirtualBox Host-Only Ethernet Adapter #2`) $\rightarrow$ *Storage IP: `192.168.50.11`*
+* **Adapter 4:** Internal Network (`ovn-provider`) $\rightarrow$ *No IP Assigned (Bound to OVN `br-ex`)*
 
-### 2.3 Guest OS Static IP Configuration (Netplan Blueprint)
+### 💻 Compute Nodes (`comp-node-01` & `comp-node-02`)
+* **Adapter 1:** NAT Network $\rightarrow$ *Internet Access (Gateway)*
+* **Adapter 2:** Host-Only (`VirtualBox Host-Only Ethernet Adapter`) $\rightarrow$ *Management IPs: `10.10.10.21` / `10.10.10.22`*
+* **Adapter 3:** Host-Only (`VirtualBox Host-Only Ethernet Adapter #2`) $\rightarrow$ *Storage IPs: `192.168.50.21` / `192.168.50.22`*
+* **Adapter 4:** Internal Network (`ovn-provider`) $\rightarrow$ *No IP Assigned (Bound to OVN Data Path, Promiscuous: **Allow All**)*
+
+### 🗄️ Storage Node (`ceph-mon-01`)
+* **Adapter 1:** NAT Network $\rightarrow$ *Internet Access (Gateway)*
+* **Adapter 2:** *Disabled*
+* **Adapter 3:** Host-Only (`VirtualBox Host-Only Ethernet Adapter #2`) $\rightarrow$ *Storage IP: `192.168.50.10`*
+* **Adapter 4:** *Disabled*
+
+### Critical Configuration Step: OVN Promiscuous Mode
+OVN generates dynamic MAC addresses for virtual routers and instances; VirtualBox will drop the traffic by default if it originates from an unknown MAC address.
+For Adapter 4 (ovn-provider) on your Controller and Compute nodes, change promiscuous mode from Deny to Allow All.
+
+### Guest OS Static IP Configuration (Netplan Blueprint)
 Apply static IP addresses on the guest operating systems to ensure consistent nodes discovery during `kolla-ansible` execution pipelines. 
 
 Below is the standard production declarative template for Ubuntu `/etc/netplan/00-installer-config.yaml`. Match the exact IP bindings detailed in the architecture mapping matrix.
@@ -69,11 +72,11 @@ network:
   version: 2
   renderer: networkd
   ethernets:
-    enp0s3: # Interface mapped to Management (vboxnet0)
+    enp0s3: # Interface mapped to Management (VirtualBox Host-Only Ethernet Adapter)
       dhcp4: false
       addresses:
         - 10.10.10.X/24 # Replace with specific Node Management IP
-    enp0s8: # Interface mapped to Storage (vboxnet1) - Omit on ctrl-node-01
+    enp0s8: # Interface mapped to Storage (VirtualBox Host-Only Ethernet Adapter #2) - Omit on ctrl-node-01
       dhcp4: false
       addresses:
         - 192.168.50.X/24 # Replace with specific Node Storage IP
@@ -85,10 +88,10 @@ sudo netplan apply
 ```
 ---
 
-## 3. Prerequisites & Node Provisioning
+## Prerequisites & Node Provisioning
 All underlying infrastructure nodes run **Ubuntu 22.04 LTS / Rocky Linux 9** (Minimal Cloud Core installations) with SSH key authorization configured from the deployment host (`ctrl-node-01`).
 
-### 3.1 Storage Node Block Configuration (`ceph-mon-01`)
+### Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:
 ```bash
 # Target confirmation on storage node
@@ -101,10 +104,10 @@ sdc       8:32   0   50G  0 disk             # Raw Target: Ceph OSD 2
 
 ---
 
-## 4. Storage Layer Deployment (Cephadm Manual)
+## Storage Layer Deployment (Cephadm Manual)
 Executed independently of the OpenStack orchestrator to enforce lifecycle separation between the compute plane and the storage plane.
 
-### 4.1 Cluster Bootstrapping & Topology Modification
+### Cluster Bootstrapping & Topology Modification
 1. Initialize the modern containerized monitor engine on the storage network interface:
    ```bash
    sudo cephadm bootstrap --mon-ip 192.168.50.40
@@ -118,7 +121,7 @@ Executed independently of the OpenStack orchestrator to enforce lifecycle separa
    sudo ceph orch apply osd --all-available-devices
    ```
 
-### 4.2 OpenStack Logical Pool Allocation
+### OpenStack Logical Pool Allocation
 Create isolated backend structures explicitly bound to the modified OSD structural rules, reducing replication boundaries to fit lab footprints while maintaining strict tenant bounds:
 ```bash
 for pool in images volumes vms; do

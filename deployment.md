@@ -95,6 +95,10 @@ sudo netplan apply
 ## Prerequisites & Node Provisioning
 All underlying infrastructure nodes run **Ubuntu 24.04 LTS** (Minimal Cloud Core installations) with SSH key authorization configured from the deployment host (`ctrl-node-01`).
 
+### Harden Base OS on each node
+On each node, upgrade the OS, set unique hostnames, and populate /etc/hosts on every node with all 4 management IPs + hostnames so name resolution works without DNS. Install and enable chrony for time sync — Ceph and OpenStack services are very sensitive to clock drift.
+Refer to the bash script 'harden-node.sh'.
+
 ### Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:
 ```bash

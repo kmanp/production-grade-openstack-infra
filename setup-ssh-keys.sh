@@ -2,10 +2,10 @@
 #
 # Automate passwordless SSH from Deployment/Controller node
 #
-# Run setup-ssh-keys.sh the script ON ctrl-node-01.
+# Run setup-ssh-keys.sh script ON ctrl-node-01.
 #
 # Usage:
-#   ./setup-ssh-keys.sh
+#   ./setup-ssh-keys.sh <username>
 #
 set -euo pipefail
  
@@ -16,7 +16,7 @@ declare -A NODES=(
   ["ceph-mon-01"]="192.168.50.10"   # storage-net only, no mgmt IP
 )
  
-REMOTE_USER="${1:-root}"
+REMOTE_USER="${1:-root}" # Non admin user, default is root
 KEY_PATH="$HOME/.ssh/id_ed25519"
  
 echo "==> [1/3] Generating SSH keypair (if not already present)..."
@@ -65,7 +65,7 @@ done
  
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then
-  echo "All nodes reachable without a password. Step 2 complete."
+  echo "All nodes reachable without a password."
 else
   echo "The following nodes still need attention: ${FAILED[*]}" >&2
   exit 1

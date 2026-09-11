@@ -162,13 +162,21 @@ ceph auth get-or-create client.nova   mon 'profile rbd' osd 'profile rbd pool=vm
 
 ---
 
-## 5. Cloud Control Plane Orchestration (Kolla-Ansible)
+## Cloud Control Plane Orchestration (Kolla-Ansible)
 Orchestrated via containerized service boundaries managed by Ansible declarative structures.
 
-### 5.1 Configuration Ingestion Structure
-The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node prior to engine runtime execution:
-/etc/kolla/config/├── cinder/│   ├── ceph.conf│   └── ceph.client.cinder.keyring├── glance/│   ├── ceph.conf│   └── ceph.client.glance.keyring└── nova/├── ceph.conf└── ceph.client.nova.keyring
-### 5.2 Production Engineering Settings (`/etc/kolla/globals.yml`)
+### Install Deployment Tools on Controller
+Install Ansible (dependencies) and Kolla-Ansible packages on Controller (ctrl-node-01). Create a virtual environment, then install 'ansible-core>=2.16,<2.17' and kolla-ansible==18.* matching the 2025.1 Epoxy release. This node orchestrates the rest; you don't install Kolla-Ansible on compute nodes. 
+Run the [install-kolla-ansible][install-kolla-ansible] on the controller node.
+
+<!-- Reference definition at the bottom -->
+[install-kolla-ansible]: ./install-kolla-ansible.sh
+
+Configure Kolla inventory and 'global.yaml' by running [configure-kolla-inventory][configure-kolla-inventory].
+<!-- Reference definition at the bottom -->
+[configure-kolla-inventory]: ./configure-kolla-inventory.sh
+
+### Production Engineering Settings (`/etc/kolla/globals.yml`)
 The core environment properties are mapped to implement external storage engines and enable advanced monitoring tools:
 ```yaml
 ---
@@ -194,7 +202,7 @@ enable_grafana: "yes"
 enable_fluentd: "yes"
 ```
 
-### 5.3 Deployment Execution Pipeline
+### Deployment Execution Pipeline
 Validate connectivity matrices and apply systemic configurations across the infrastructure nodes:
 ```bash
 # Step 1: Validate node credentials and software requirements
@@ -206,6 +214,10 @@ kolla-ansible -i ./multinode prechecks
 # Step 3: Pull and launch containerised OpenStack services
 kolla-ansible -i ./multinode deploy
 ```
+
+### Configuration Ingestion Structure
+The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node before engine runtime execution:
+/etc/kolla/config/├── cinder/│   ├── ceph.conf│   └── ceph.client.cinder.keyring├── glance/│   ├── ceph.conf│   └── ceph.client.glance.keyring└── nova/├── ceph.conf└── ceph.client.nova.keyring
 
 ---
 

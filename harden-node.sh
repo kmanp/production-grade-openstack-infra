@@ -3,7 +3,7 @@
 # Automation script to prepare base OS for OpenStack Lab Nodes
 # Change mode and permissions of the script
 #   sudo chown root:root harden-node.sh
-#   sudo chown 744 harden-node.sh 
+#   sudo chmod 744 harden-node.sh 
 # Run this LOCALLY on each node (as root or with sudo), 
 #
 #   sudo ./harden-node.sh <hostname>

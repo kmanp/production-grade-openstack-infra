@@ -102,6 +102,15 @@ Run the [harden-node script][harden-node] to compile assets.
 <!-- Reference definition at the bottom -->
 [harden-node]: ./harden-node.sh
 
+### Enable Passwordless SSH Access
+Setting up passwordless SSH access allows you to log into a remote server securely using cryptographic keys instead of typing a password.
+On the deployment node (ctrl-node-01), generate an SSH key pair there and copy the public key to all 4 nodes, including itself. 
+Kolla-Ansible drives everything over SSH, so this must work cleanly before moving on.
+Run the [setup-ssh-keys][setup-ssh-keys] on the controller node.
+
+<!-- Reference definition at the bottom -->
+[setup-ssh-keys]: ./setup-ssh-keys.sh
+
 ### Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:
 ```bash

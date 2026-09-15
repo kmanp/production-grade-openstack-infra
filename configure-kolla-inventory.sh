@@ -89,11 +89,26 @@ set_kv "enable_haproxy" '"yes"'
 set_kv "enable_ceph" '"no"'
 
 set_kv "enable_cinder" '"yes"'
-set_kv "enable_cinder_backend_ceph" '"yes"'
+set_kv "cinder_backend_ceph" '"yes"'
 set_kv "enable_glance" '"yes"'
 set_kv "glance_backend_ceph" '"yes"'
 set_kv "enable_nova" '"yes"'
 set_kv "nova_backend_ceph" '"yes"'
+
+# Modern Kolla-Ansible releases prefer this structured list over the flat
+# cinder_backend_ceph boolean for defining the actual RBD backend. Setting
+# both is harmless — if your installed version only reads one, the other is
+# simply ignored. Verify against your version's external-ceph-guide.rst.
+if ! grep -q "^cinder_ceph_backends:" "$GLOBALS_FILE"; then
+  cat >> "$GLOBALS_FILE" <<'EOF'
+cinder_ceph_backends:
+  - name: "rbd-1"
+    cluster: "ceph"
+    user: "cinder"
+    pool: "volumes"
+    enabled: "{{ cinder_backend_ceph | bool }}"
+EOF
+fi
 
 set_kv "enable_prometheus" '"yes"'
 set_kv "enable_grafana" '"yes"'

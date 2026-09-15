@@ -130,7 +130,7 @@ Executed independently of the OpenStack orchestrator to enforce lifecycle separa
 ### Cluster Bootstrapping & Topology Modification
 1. Initialize the modern containerized monitor engine on the storage network interface:
    ```bash
-   sudo cephadm bootstrap --mon-ip 192.168.50.40
+   sudo cephadm bootstrap --mon-ip 192.168.50.10
    ```
 2. Re-engineer the default enterprise CRUSH map structure to safely permit local-OSD level resilience without host-level hardware duplication:
    ```bash
@@ -152,7 +152,7 @@ for pool in images volumes vms; do
 done
 ```
 
-### 4.3 Authorization Keyring Management
+### Authorization Keyring Management
 Generate cryptographically isolated system user contexts for incoming OpenStack service connections:
 ```bash
 ceph auth get-or-create client.glance mon 'profile rbd' osd 'profile rbd pool=images'
@@ -160,13 +160,18 @@ ceph auth get-or-create client.cinder mon 'profile rbd' osd 'profile rbd pool=vo
 ceph auth get-or-create client.nova   mon 'profile rbd' osd 'profile rbd pool=vms,     profile rbd pool=volumes'
 ```
 
+Run the [deploy-ceph-external][deploy-ceph-external] on the controller node.
+
+<!-- Reference definition at the bottom -->
+[deploy-ceph-external]: ./deploy-ceph-external.sh
+
 ---
 
 ## Cloud Control Plane Orchestration (Kolla-Ansible)
 Orchestrated via containerized service boundaries managed by Ansible declarative structures.
 
 ### Install Deployment Tools on Controller
-Install Ansible (dependencies) and Kolla-Ansible packages on Controller (ctrl-node-01). Create a virtual environment, then install 'ansible-core>=2.16,<2.17' and kolla-ansible==18.* matching the 2025.1 Epoxy release. This node orchestrates the rest; you don't install Kolla-Ansible on compute nodes. 
+Install Ansible (dependencies) and Kolla-Ansible packages on the Controller node (ctrl-node-01). Create a virtual environment, then install 'ansible-core>=2.16,<2.17' and kolla-ansible==18.* matching the 2025.1 Epoxy release. This node orchestrates the rest; you don't install Kolla-Ansible on compute nodes. 
 Run the [install-kolla-ansible][install-kolla-ansible] on the controller node.
 
 <!-- Reference definition at the bottom -->
@@ -182,12 +187,12 @@ The core environment properties are mapped to implement external storage engines
 ---
 kolla_base_distro: "ubuntu"
 kolla_install_type: "source"
-openstack_release: "2023.2" # Bobcat
+openstack_release: "2025.1" # Epoxy
 
 # Network Fabric Bindings
-network_interface: "eth0"       # Management Network
-kolla_internal_vip_address: "10.10.10.254"
-tunnel_interface: "eth1"        # VXLAN/Geneve Data Overlay
+network_interface: "enp0s8"       # Management Network
+kolla_internal_vip_address: "10.10.10.XXX"
+tunnel_interface: "enp0s9"        # VXLAN/Geneve Data Overlay
 
 # Enterprise Storage Integration (Decoupled Ceph RBD)
 enable_ceph: "no"
@@ -221,15 +226,15 @@ The external storage keyrings and custom-generated minimal `ceph.conf` configura
 
 ---
 
-## 6. Continuous Integration (Zuul & Nodepool Setup)
+## Continuous Integration (Zuul & Nodepool Setup)
 To match OpenStack upstream QA/Gate standards, a local **Zuul (v3+)** and **Nodepool** engine is collocated on the utility/storage tier to run automated patchset testing against custom Tacker/OpenStack playbooks.
 
-### 6.1 Architecture Stack
+### Architecture Stack
 *   **Zuul Scheduler & Web:** Manages pipeline execution loops, GitHub/Gerrit webhooks, and job dispatch orchestration.
 *   **Nodepool Launcher:** Communicates via the OpenStack API on `ctrl-node-01` to dynamically spin up ephemeral testing instances, passing them to Zuul execution drivers.
 *   **Gearman & ZooKeeper:** Manages internal distributed queuing.
 
-### 6.2 Nodepool Cloud Hook Configuration (`/etc/nodepool/nodepool.yaml`)
+### Nodepool Cloud Hook Configuration (`/etc/nodepool/nodepool.yaml`)
 Nodepool targets our local private cloud control plane to request testing hypervisors:
 ```yaml
 elements-dir: /etc/nodepool/elements
@@ -251,7 +256,7 @@ providers:
             key-name: nodepool_rsa
 ```
 
-### 6.3 Sample Project Pipeline Gate (`zuul.yaml`)
+### Sample Project Pipeline Gate (`zuul.yaml`)
 Simulated upstream validation logic configured inside testing application repositories:
 ```yaml
 - job:
@@ -279,16 +284,16 @@ Simulated upstream validation logic configured inside testing application reposi
 
 ---
 
-## 7. Operational Playbooks & Day-2 Scenarios
+## Operational Playbooks & Day-2 Scenarios
 
-### 7.1 Verifying Live Migration Mechanics
+### Verifying Live Migration Mechanics
 Compute environments can seamlessly transition compute runtimes with zero physical storage replication overhead across compute nodes because data is stored on external Ceph nodes:
 ```bash
 # Execute hypervisor evacuation validation
 openstack server migrate --live-migration --host comp-node-02.local <target-instance-uuid>
 ```
 
-### 7.2 Emergency Storage Maintenance Simulation
+### Emergency Storage Maintenance Simulation
 If an OSD reports logical health failure, the storage engine re-maps blocks autonomously without manual intervention. To simulate an operational failure:
 ```bash
 # Simulate a drive failure by stopping an active daemon
@@ -300,16 +305,16 @@ ceph -s
 
 ---
 
-## 8. Production Troubleshooting & Diagnostics Matrix
+## Production Troubleshooting & Diagnostics Matrix
 
 Because OpenStack components are entirely containerised via Kolla-Ansible, standard `systemctl` commands do not apply to individual service actors. Use this diagnostic matrix during incident response.
 
-### 8.1 Key Log Storage Locations
+### Key Log Storage Locations
 *   **OpenStack Core Services:** `/var/log/kolla/` on control and compute nodes (Structured by subservice directories: `nova/`, `neutron/`, `glance/`, `cinder/`).
 *   **Ceph Cluster Daemons:** Access via `sudo ceph log last` or under `/var/log/ceph/` on `ceph-mon-01`.
 *   **Zuul & Nodepool Execution Engine:** `/var/log/zuul/` and `/var/log/nodepool/` on the execution host.
 
-### 8.2 Scenario A: Glance Image Upload Fails with `HTTP 500` (Ceph Auth Mismatch)
+### Scenario A: Glance Image Upload Fails with `HTTP 500` (Ceph Auth Mismatch)
 *   **Symptom:** Running `openstack image create` prints an internal server error.
 *   **Root Cause Isolation Execution:**
     1. Log into the active controller node and tail the Glance API container logs:
@@ -322,7 +327,7 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
     *   Check that the file ownership allows permissions inside the container.
     *   Re-trigger configuration copying via: `kolla-ansible -i ./multinode deploy --tags glance`
 
-### 8.3 Scenario B: Live Migration Fails with `MigrationPreCheckError` (Nova Libvirt Configuration)
+### Scenario B: Live Migration Fails with `MigrationPreCheckError` (Nova Libvirt Configuration)
 *   **Symptom:** Live migration fails instantaneously before moving runtime bytes.
 *   **Root Cause Isolation Execution:**
     1. Check target compute node (`comp-node-02`) Libvirt logs:
@@ -333,7 +338,7 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
 *   **Remediation Steps:**
     *   Kolla-Ansible automatically generates an internal unique UUID identifier key (`ceph_backend_ceph_v2_secret_uuid`) to pass the data channel seamlessly. Ensure this variable is shared identically between both Compute Nodes in your override files.
 
-### 8.4 Scenario C: Nodepool Stays in `building` State and Fails to Launch Workers
+### Scenario C: Nodepool Stays in `building` State and Fails to Launch Workers
 *   **Symptom:** Zuul jobs queue indefinitely because Nodepool cannot instantiate hypervisors.
 *   **Root Cause Isolation Execution:**
     1. Review the Nodepool launcher log trace:

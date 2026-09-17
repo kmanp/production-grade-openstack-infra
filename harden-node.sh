@@ -34,14 +34,14 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "==> [1/5] Updating and upgrading packages..."
+echo "==> [1/6] Updating and upgrading packages..."
 apt-get update
 apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" full-upgrade
 
-echo "==> [2/5] Setting hostname to ${NODE_NAME}..."
+echo "==> [2/6] Setting hostname to ${NODE_NAME}..."
 hostnamectl set-hostname "${NODE_NAME}"
 
-echo "==> [3/5] Writing /etc/hosts entries..."
+echo "==> [3/6] Writing /etc/hosts entries..."
 HOSTS_BLOCK_START="# --- openstack-lab-nodes (managed by harden-node.sh) ---"
 HOSTS_BLOCK_END="# --- end openstack-lab-nodes ---"
 
@@ -57,11 +57,30 @@ ${HOSTS_BLOCK_START}
 ${HOSTS_BLOCK_END}
 EOF
 
-echo "==> [4/5] Installing and enabling chrony for time sync..."
+echo "==> [4/6] Installing and enabling chrony for time sync..."
 apt-get -y install chrony
 systemctl enable --now chrony
 
-echo "==> [5/5] Checking chrony sync status (may take a few seconds to lock)..."
+echo "==> [5/6] Granting passwordless sudo to the invoking user..."
+# Required for later steps: kolla-ansible (via Ansible's become) and the
+# ceph-mon-01 automation script both run sudo over non-interactive SSH,
+# which fails without this. SUDO_USER is the real login user this script
+# was invoked by (via sudo), not root.
+if [[ -n "${SUDO_USER:-}" ]]; then
+  SUDOERS_FILE="/etc/sudoers.d/90-${SUDO_USER}-nopasswd"
+  echo "${SUDO_USER} ALL=(ALL) NOPASSWD:ALL" > "$SUDOERS_FILE"
+  chmod 440 "$SUDOERS_FILE"
+  if visudo -c -f "$SUDOERS_FILE" >/dev/null 2>&1; then
+    echo "    Passwordless sudo enabled for ${SUDO_USER}."
+  else
+    echo "    WARNING: syntax check failed — removing ${SUDOERS_FILE} to avoid a broken sudoers state." >&2
+    rm -f "$SUDOERS_FILE"
+  fi
+else
+  echo "    Skipped — could not determine the invoking user (run this via 'sudo', not as root directly)."
+fi
+
+echo "==> [6/6] Checking chrony sync status (may take a few seconds to lock)..."
 sleep 5
 chronyc tracking || echo "chrony not yet synced — check again shortly with: chronyc tracking"
 

@@ -219,6 +219,9 @@ kolla-ansible -i ./multinode prechecks
 # Step 3: Pull and launch containerised OpenStack services
 kolla-ansible -i ./multinode deploy
 ```
+Run [deploy-openstack][deploy-openstack].
+<!-- Reference definition at the bottom -->
+[deploy-openstack]: ./deploy-openstack.sh
 
 ### Configuration Ingestion Structure
 The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node before engine runtime execution:

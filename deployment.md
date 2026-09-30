@@ -165,6 +165,10 @@ Run the [deploy-ceph-external][deploy-ceph-external] on the controller node.
 <!-- Reference definition at the bottom -->
 [deploy-ceph-external]: ./deploy-ceph-external.sh
 
+### Configuration Ingestion Structure
+The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node before engine runtime execution:
+/etc/kolla/config/├── cinder/│   ├── ceph.conf│   └── ceph.client.cinder.keyring├── glance/│   ├── ceph.conf│   └── ceph.client.glance.keyring└── nova/├── ceph.conf└── ceph.client.nova.keyring
+
 ---
 
 ## Cloud Control Plane Orchestration (Kolla-Ansible)
@@ -223,9 +227,6 @@ Run [deploy-openstack][deploy-openstack].
 <!-- Reference definition at the bottom -->
 [deploy-openstack]: ./deploy-openstack.sh
 
-### Configuration Ingestion Structure
-The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node before engine runtime execution:
-/etc/kolla/config/├── cinder/│   ├── ceph.conf│   └── ceph.client.cinder.keyring├── glance/│   ├── ceph.conf│   └── ceph.client.glance.keyring└── nova/├── ceph.conf└── ceph.client.nova.keyring
 
 ---
 

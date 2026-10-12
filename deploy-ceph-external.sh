@@ -97,11 +97,23 @@ echo
 echo "==> [5/6] Pulling ceph.conf + keyrings and placing into Kolla config paths..."
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Deployment Fix: Plain scp can't read these — cephadm creates ceph.conf and the keyrings
+# root-owned, with keyrings typically mode 0600. A non-root user has no
+# read access, so fetch each file via `sudo cat` over SSH instead of scp.
+fetch_privileged_file() {
+  local remote_path="$1" local_name="$2"
+  ssh "${CEPH_USER}@${CEPH_HOST}" "sudo cat ${remote_path}" > "${TMP_DIR}/${local_name}"
+}
+fetch_privileged_file "/etc/ceph/ceph.conf" "ceph.conf"
  
-scp "${CEPH_USER}@${CEPH_HOST}:/etc/ceph/ceph.conf" "$TMP_DIR/"
-scp "${CEPH_USER}@${CEPH_HOST}:/etc/ceph/ceph.client.glance.keyring" "$TMP_DIR/"
-scp "${CEPH_USER}@${CEPH_HOST}:/etc/ceph/ceph.client.cinder.keyring" "$TMP_DIR/"
-scp "${CEPH_USER}@${CEPH_HOST}:/etc/ceph/ceph.client.nova.keyring" "$TMP_DIR/"
+# cephadm's minimal ceph.conf uses tab-indented keys, which Ceph accepts but
+# oslo.config's INI parser (used by Kolla-Ansible to merge these files)
+# rejects as "Unexpected continuation line". Strip leading whitespace.
+sed -i 's/^[[:space:]]*//' "${TMP_DIR}/ceph.conf"
+fetch_privileged_file "/etc/ceph/ceph.client.glance.keyring" "ceph.client.glance.keyring"
+fetch_privileged_file "/etc/ceph/ceph.client.cinder.keyring" "ceph.client.cinder.keyring"
+fetch_privileged_file "/etc/ceph/ceph.client.nova.keyring" "ceph.client.nova.keyring"
  
 mkdir -p "${KOLLA_CONFIG_DIR}/cinder/cinder-volume" \
          "${KOLLA_CONFIG_DIR}/glance" \

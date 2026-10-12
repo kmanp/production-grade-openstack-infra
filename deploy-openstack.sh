@@ -52,7 +52,15 @@ if ! confirm "Proceed with 'kolla-ansible deploy'? This installs the full contro
   exit 0
 fi
 
-echo "==> [3/6] deploy..."
+# Deployment Fix:
+echo "==> [3a/6] pull (pre-fetch every image on every node, separately from"
+echo "    container creation — avoids image-pull/Docker-API lock contention"
+echo "    that can cause 'deploy' to hit Docker socket read timeouts on"
+echo "    resource-constrained lab VMs)..."
+kolla-ansible pull -i multinode
+
+
+echo "==> [3b/6] deploy..."
 kolla-ansible -i multinode deploy
 
 echo
@@ -65,7 +73,6 @@ pip show python-openstackclient >/dev/null 2>&1 || pip install python-openstackc
 
 echo
 echo "==> [6/6] Verifying the deployment..."
-# shellcheck disable=SC1091
 source "${KOLLA_DIR}/admin-openrc.sh"
 
 echo "--- openstack service list ---"

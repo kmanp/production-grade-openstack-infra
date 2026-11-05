@@ -19,6 +19,15 @@ fi
 
 cd "$KOLLA_DIR"
 
+# Guard: cephadm's ceph.conf has tab-indented keys, which Kolla's oslo.config
+# merge rejects ("Unexpected continuation line"). Strip leading whitespace
+# from every ceph.conf under /etc/kolla/config on each run, so a stale or
+# re-run copy of deploy-ceph-external.sh can't reintroduce the problem.
+# Idempotent and safe on already-clean files.
+if [[ -d "${KOLLA_DIR}/config" ]]; then
+  find "${KOLLA_DIR}/config" -name ceph.conf -exec sed -i 's/^[[:space:]]*//' {} +
+fi
+
 confirm() {
   read -rp "$1 [y/N] " ans
   [[ "$ans" =~ ^[Yy]$ ]]

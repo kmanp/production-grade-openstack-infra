@@ -231,6 +231,13 @@ Run [deploy-openstack][deploy-openstack].
 
 ## Operational Playbooks & Day-2 Scenarios
 
+### Baseline and end-to-end smoke test
+Create the external provider network and subnet, a raw-format test image, a tiny flavor, a keypair and security-group rules, a tenant network and router, then boot a VM with a
+floating IP and attach a volume. Passing results confirm the setup is completed.
+Refer [basline-test-commands][basline-test-commands].
+<!-- Reference definition at the bottom -->
+[[basline-test-commands]: basline-test-commands.txt
+
 ### Verifying Live Migration Mechanics
 Compute environments can seamlessly transition compute runtimes with zero physical storage replication overhead across compute nodes because data is stored on external Ceph nodes:
 ```bash
@@ -282,14 +289,6 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
     2. If logs throw `Secret not found: client.nova authentication failure`, Nova cannot find the specific Ceph secret token mapping required by Libvirt.
 *   **Remediation Steps:**
     *   Kolla-Ansible automatically generates an internal unique UUID identifier key (`ceph_backend_ceph_v2_secret_uuid`) to pass the data channel seamlessly. Ensure this variable is shared identically between both Compute Nodes in your override files.
-
-### Scenario C: Nodepool Stays in `building` State and Fails to Launch Workers
-*   **Symptom:** Zuul jobs queue indefinitely because Nodepool cannot instantiate hypervisors.
-*   **Root Cause Isolation Execution:**
-    1. Review the Nodepool launcher log trace:
-       ```bash
-       tail -f /var/log/nodepool/launcher.log
-       ```
     2. Look for `QuotaError: Volume limit exceeded` or `OverQuotaClient`.
 *   **Remediation Steps:**
     *   Your local cloud environment enforces specific default resource tenant limits. Elevate Cinder/Nova resource allocation policies for the Zuul-tenant pool account:

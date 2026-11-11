@@ -234,9 +234,9 @@ Run [deploy-openstack][deploy-openstack].
 ### Smoke Test
 Create the external provider network and subnet, a raw-format test image, a tiny flavor, a keypair and security-group rules, a tenant network and router, then boot a VM with a
 floating IP and attach a volume. Passing results confirm the setup is completed.
-Refer [Smoke-Test-Guide][Smoke-Test-Guide].
+Refer [smoke-test-guide][smoke-test-guide].
 <!-- Reference definition at the bottom -->
-[Smoke-Test-Guide]: Smoke-Test-Guide.md
+[smoke-test-guide]: smoke-test-guide.md
 
 ### Verifying Live Migration Mechanics
 Compute environments can seamlessly transition compute runtimes with zero physical storage replication overhead across compute nodes because data is stored on external Ceph nodes:

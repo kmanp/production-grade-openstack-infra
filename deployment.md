@@ -264,7 +264,6 @@ Because OpenStack components are entirely containerised via Kolla-Ansible, stand
 ### Key Log Storage Locations
 *   **OpenStack Core Services:** `/var/log/kolla/` on control and compute nodes (Structured by subservice directories: `nova/`, `neutron/`, `glance/`, `cinder/`).
 *   **Ceph Cluster Daemons:** Access via `sudo ceph log last` or under `/var/log/ceph/` on `ceph-mon-01`.
-*   **Zuul & Nodepool Execution Engine:** `/var/log/zuul/` and `/var/log/nodepool/` on the execution host.
 
 ### Scenario A: Glance Image Upload Fails with `HTTP 500` (Ceph Auth Mismatch)
 *   **Symptom:** Running `openstack image create` prints an internal server error.

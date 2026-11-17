@@ -1,86 +1,38 @@
 # OpenStack Lab: Day-2 Operations Runbook
 
 Kolla-Ansible 2025.1 (Epoxy), external Ceph (cephadm, `v19`), VirtualBox on Windows 11.
+
 Nodes: `ctrl-node-01` (10.10.10.11, VIP 10.10.10.100), `comp-node-01` (.21), `comp-node-02` (.22), `ceph-mon-01` (192.168.50.10, storage network only).
 
 ## How to use this file
 
-- Run commands on the node named in each section. Commands for `ceph-mon-01` use `sudo cephadm shell -- bash -c '...'`, because the bare `cephadm shell -- <cmd>` form was unreliable in this lab.
-- Take VirtualBox snapshots before any risky phase (backups are fine, upgrades and failure drills are not):
+- Run commands on the node named in each section. Commands for `ceph-mon-01` use `cephadm shell -- <cmd>`.
+- Take VirtualBox snapshots before any risky phase (backups are fine; upgrades and failure drills are not):
   ```powershell
   foreach ($vm in "ctrl-node-01","comp-node-01","comp-node-02","ceph-mon-01") {
     VBoxManage snapshot $vm take "<name>" --live
   }
   ```
-- **What was verified:** `kolla-ansible` subcommand names, variable names and file locations below were checked against the current kolla-ansible package (23.0.0), not your 2025.1 install. Run `kolla-ansible --help` to see what your release offers. Items I could not verify are flagged "verify".
 
-## Progress
+## Operations
 
-- [x] Phase 1: Baseline and end-to-end smoke test (done)
-- [ ] Phase 2: Backups and a restore drill
-- [ ] Phase 3: Monitoring and alerting
-- [ ] Phase 4: Routine change management
-- [ ] Phase 5: Compute lifecycle (migrate, drain, evacuate)
-- [ ] Phase 6: Failure drills
-- [ ] Phase 7: Access, secrets and quotas
-- [ ] Phase 8: Upgrade rehearsal
-- [ ] Later: Zuul / Nodepool / Gerrit (needs the external network from Phase 1)
+- Phase 1: Baseline and end-to-end smoke test (done)
+- Phase 2: Backups and a restore drill
+- Phase 3: Monitoring and alerting
+- Phase 4: Routine change management
+- Phase 5: Compute lifecycle (migrate, drain, evacuate)
+- Phase 6: Failure drills
+- Phase 7: Access, secrets and quotas
+- Phase 8: Upgrade rehearsal
 
 ---
 
 ## Phase 1: Baseline and end-to-end smoke test (done)
 
-Kept for reproducibility if you rebuild.
+Refer [smoke-test-guide][smoke-test-guide].
 
-```bash
-source /etc/kolla/admin-openrc.sh
-openstack service list
-openstack compute service list
-openstack network agent list
-openstack volume service list
-
-# external network + subnet
-openstack network create --external --provider-network-type flat --provider-physical-network physnet1 provider-net
-openstack subnet create --network provider-net --no-dhcp --subnet-range 203.0.113.0/24 \
-  --allocation-pool start=203.0.113.100,end=203.0.113.200 provider-subnet
-
-# tenant network + router
-openstack network create demo-net
-openstack subnet create --network demo-net --subnet-range 192.168.100.0/24 --dns-nameserver 8.8.8.8 demo-subnet
-openstack router create demo-router
-openstack router set --external-gateway provider-net demo-router
-openstack router add subnet demo-router demo-subnet
-
-# raw image (Ceph can only copy-on-write clone raw images)
-sudo apt install -y qemu-utils
-wget https://download.cirros-cloud.net/0.6.2/cirros-0.6.2-x86_64-disk.img
-qemu-img convert -f qcow2 -O raw cirros-0.6.2-x86_64-disk.img cirros.raw
-openstack image create --file cirros.raw --disk-format raw --container-format bare --public cirros
-
-# flavor, keypair, security group rules
-openstack flavor create --vcpus 1 --ram 512 --disk 1 m1.tiny
-ssh-keygen -t ed25519 -f ~/.ssh/lab-key -N ""
-openstack keypair create --public-key ~/.ssh/lab-key.pub lab-key
-openstack security group rule create --proto icmp default
-openstack security group rule create --proto tcp --dst-port 22 default
-
-# VM, floating IP, volume
-openstack server create --flavor m1.tiny --image cirros --network demo-net --key-name lab-key vm1
-openstack floating ip create provider-net
-openstack server add floating ip vm1 <floating-ip>
-openstack server add volume vm1 test-vol
-```
-
-Data check on `ceph-mon-01`: `rbd ls -p images`, `rbd ls -p vms`, `rbd ls -p volumes` each show an object.
-
-Quick floating-IP test from `ctrl-node-01` (does not survive a reboot). First find the real external bridge name; Kolla's default is `br-ex`, but check, because it is the bridge that is not `br-int` or `br-tun`:
-```bash
-sudo docker exec openvswitch_vswitchd ovs-vsctl list-br
-sudo ip link set <bridge> up
-sudo ip addr add 203.0.113.250/24 dev <bridge>
-ping -c3 <floating-ip>
-```
-If no external bridge exists, floating IPs cannot work yet. See "Troubleshooting: no external bridge" at the end.
+<!-- Reference definition at the bottom -->
+[smoke-test-guide]: ./smoke-test-guide.md
 
 ---
 

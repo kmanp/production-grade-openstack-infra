@@ -100,7 +100,7 @@ On each node, upgrade the OS, set unique hostnames, and populate /etc/hosts on e
 Run the [harden-node script][harden-node] to compile assets.
 
 <!-- Reference definition at the bottom -->
-[harden-node]: ./harden-node.sh
+[harden-node]: ./deployment-scripts/harden-node.sh
 
 ### Enable Passwordless SSH Access
 Setting up passwordless SSH access allows you to log into a remote server securely using cryptographic keys instead of typing a password.
@@ -109,7 +109,7 @@ Kolla-Ansible drives everything over SSH, so this must work cleanly before movin
 Run the [setup-ssh-keys][setup-ssh-keys] on the controller node.
 
 <!-- Reference definition at the bottom -->
-[setup-ssh-keys]: ./setup-ssh-keys.sh
+[setup-ssh-keys]: ./deployment-scripts/setup-ssh-keys.sh
 
 ### Storage Node Block Configuration (`ceph-mon-01`)
 The storage engine runs decoupled from the containerized control plane. Ensure physical raw drives are attached unpartitioned:
@@ -163,7 +163,7 @@ ceph auth get-or-create client.nova   mon 'profile rbd' osd 'profile rbd pool=vm
 Run the [deploy-ceph-external][deploy-ceph-external] on the controller node.
 
 <!-- Reference definition at the bottom -->
-[deploy-ceph-external]: ./deploy-ceph-external.sh
+[deploy-ceph-external]: ./deployment-scripts/deploy-ceph-external.sh
 
 ### Configuration Ingestion Structure
 The external storage keyrings and custom-generated minimal `ceph.conf` configurations are injected into the respective runtime directory mappings on the deployer node before engine runtime execution:
@@ -179,11 +179,11 @@ Install Ansible (dependencies) and Kolla-Ansible packages on the Controller node
 Run the [install-kolla-ansible][install-kolla-ansible] on the controller node.
 
 <!-- Reference definition at the bottom -->
-[install-kolla-ansible]: ./install-kolla-ansible.sh
+[install-kolla-ansible]: ./deployment-scripts/install-kolla-ansible.sh
 
 Configure Kolla inventory and 'global.yaml' by running [configure-kolla-inventory][configure-kolla-inventory].
 <!-- Reference definition at the bottom -->
-[configure-kolla-inventory]: ./configure-kolla-inventory.sh
+[configure-kolla-inventory]: ./deployment-scripts/configure-kolla-inventory.sh
 
 ### Production Engineering Settings (`/etc/kolla/globals.yml`)
 The core environment properties are mapped to implement external storage engines and enable advanced monitoring tools:
@@ -225,7 +225,7 @@ kolla-ansible -i ./multinode deploy
 ```
 Run [deploy-openstack][deploy-openstack].
 <!-- Reference definition at the bottom -->
-[deploy-openstack]: ./deploy-openstack.sh
+[deploy-openstack]: ./deployment-scripts/deploy-openstack.sh
 
 ---
 
